@@ -25,18 +25,24 @@ describe("reservation service with isolated MongoDB", () => {
       id: expect.any(String),
       status: "CONFIRMED",
     });
-    expect(await service.getById(created.id)).toEqual(created);
+    expect(await service.getById(created.id, slot.userId)).toEqual(created);
     expect(await service.listForUser(slot.userId)).toEqual([created]);
     expect(await service.listForUser("other")).toEqual([]);
     await ReservationModel.updateOne(
       { publicId: created.id },
       { $set: { status: "PENDING" } },
     );
-    expect((await service.confirm(created.id))?.status).toBe("CONFIRMED");
-    expect(await service.cancel(created.id)).toBe(true);
-    expect(await service.cancel(created.id)).toBe(true);
-    expect((await service.getById(created.id))?.status).toBe("CANCELLED");
-    await expect(service.confirm(created.id)).rejects.toMatchObject({
+    expect((await service.confirm(created.id, slot.userId))?.status).toBe(
+      "CONFIRMED",
+    );
+    expect(await service.cancel(created.id, slot.userId)).toBe(true);
+    expect(await service.cancel(created.id, slot.userId)).toBe(true);
+    expect((await service.getById(created.id, slot.userId))?.status).toBe(
+      "CANCELLED",
+    );
+    await expect(
+      service.confirm(created.id, slot.userId),
+    ).rejects.toMatchObject({
       code: "INVALID_TRANSITION",
     });
     await expect(service.create(slot)).resolves.toMatchObject({
@@ -90,9 +96,9 @@ describe("reservation service with isolated MongoDB", () => {
     await expect(
       service.create({ ...slot, resourceId: "res-104" }),
     ).rejects.toMatchObject({ code: "RESOURCE_UNAVAILABLE" });
-    expect(await service.getById("missing")).toBeUndefined();
-    expect(await service.confirm("missing")).toBeUndefined();
-    expect(await service.cancel("missing")).toBe(false);
+    expect(await service.getById("missing", slot.userId)).toBeUndefined();
+    expect(await service.confirm("missing", slot.userId)).toBeUndefined();
+    expect(await service.cancel("missing", slot.userId)).toBe(false);
   });
   test("PENDING blocks slots and concurrent attempts have exactly one winner", async () => {
     const outcomes = await Promise.allSettled(
@@ -113,7 +119,7 @@ describe("reservation service with isolated MongoDB", () => {
   test("reports orphaned resources instead of returning corrupt data", async () => {
     const created = await service.create(slot);
     await ResourceModel.deleteMany({});
-    await expect(service.getById(created.id)).rejects.toThrow(
+    await expect(service.getById(created.id, slot.userId)).rejects.toThrow(
       "Reservation resource is missing",
     );
   });

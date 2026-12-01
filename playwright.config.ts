@@ -1,4 +1,9 @@
+import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
+
+const browserTestSecret =
+  process.env.CAMPUSHUB_BROWSER_TEST_SECRET ?? randomBytes(32).toString("hex");
+process.env.CAMPUSHUB_BROWSER_TEST_SECRET = browserTestSecret;
 
 const frontend = "http://127.0.0.1:5173";
 
@@ -20,6 +25,7 @@ export default defineConfig({
     {
       name: "Express API",
       command: "npm run dev:lab",
+      env: { RESERVATION_JWT_SECRET: browserTestSecret },
       url: "http://127.0.0.1:3000/api/v1/health",
       reuseExistingServer: false,
       timeout: 180_000,

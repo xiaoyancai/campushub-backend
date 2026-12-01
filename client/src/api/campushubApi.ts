@@ -16,6 +16,19 @@ export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "/api/v1",
   timeout: 15000,
 });
+let reservationToken = "";
+
+export function setReservationToken(token: string): void {
+  reservationToken = token;
+}
+
+api.interceptors.request.use((config) => {
+  if (reservationToken && /^\/reservations(?:\/|$)/.test(config.url ?? "")) {
+    config.headers.set("Authorization", `Bearer ${reservationToken}`);
+  }
+  return config;
+});
+
 export async function fetchResources(
   type?: string,
   signal?: AbortSignal,

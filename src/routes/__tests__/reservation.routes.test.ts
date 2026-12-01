@@ -4,12 +4,17 @@ import { createApp } from "../../app.js";
 import { seedResources } from "../../services/seed.service.js";
 import { ReservationModel } from "../../models/Reservation.model.js";
 import { slot } from "../../test/fixtures.js";
-const app = createApp();
+import { signTestToken, testSigningKey } from "../../test/reservation-token.js";
+
+const app = createApp(testSigningKey);
+const ownerToken = await signTestToken(slot.userId);
+const otherToken = await signTestToken("other");
 const base = "/api/v1";
 beforeEach(seedResources);
 test("POST creates, conflicts, reads history, confirms, cancels and frees slot", async () => {
   const created = await request(app)
     .post(`${base}/reservations`)
+    .auth(ownerToken, { type: "bearer" })
     .send(slot)
     .expect(201);
   const record = await ReservationModel.findOne({
@@ -23,19 +28,43 @@ test("POST creates, conflicts, reads history, confirms, cancels and frees slot",
   const url = `${base}/reservations/${record.publicId}`;
   await request(app)
     .post(`${base}/reservations`)
+    .auth(ownerToken, { type: "bearer" })
     .send(slot)
     .expect(409)
     .expect(({ body }) => expect(body.code).toBe("DOUBLE_BOOKING"));
-  await request(app).get(url).expect(200, created.body);
+  await request(app)
+    .get(url)
+    .auth(ownerToken, { type: "bearer" })
+    .expect(200, created.body);
   await request(app)
     .get(`${base}/reservations/user/${slot.userId}`)
+    .auth(ownerToken, { type: "bearer" })
     .expect(200, [created.body]);
-  await request(app).get(`${base}/reservations/user/other`).expect(200, []);
-  await request(app).patch(`${url}/confirm`).expect(200);
-  await request(app).patch(`${url}/cancel`).expect(204);
-  await request(app).delete(url).expect(204);
-  await request(app).patch(`${url}/confirm`).expect(409);
-  await request(app).post(`${base}/reservations`).send(slot).expect(201);
+  await request(app)
+    .get(`${base}/reservations/user/other`)
+    .auth(otherToken, { type: "bearer" })
+    .expect(200, []);
+  await request(app)
+    .patch(`${url}/confirm`)
+    .auth(ownerToken, { type: "bearer" })
+    .expect(200);
+  await request(app)
+    .patch(`${url}/cancel`)
+    .auth(ownerToken, { type: "bearer" })
+    .expect(204);
+  await request(app)
+    .delete(url)
+    .auth(ownerToken, { type: "bearer" })
+    .expect(204);
+  await request(app)
+    .patch(`${url}/confirm`)
+    .auth(ownerToken, { type: "bearer" })
+    .expect(409);
+  await request(app)
+    .post(`${base}/reservations`)
+    .auth(ownerToken, { type: "bearer" })
+    .send(slot)
+    .expect(201);
 });
 test.each(["get", "delete", "confirm", "cancel"])(
   "missing reservation %s is 404",
@@ -43,10 +72,12 @@ test.each(["get", "delete", "confirm", "cancel"])(
     const url = `${base}/reservations/missing`;
     const response =
       action === "get"
-        ? request(app).get(url)
+        ? request(app).get(url).auth(ownerToken, { type: "bearer" })
         : action === "delete"
-          ? request(app).delete(url)
-          : request(app).patch(`${url}/${action}`);
+          ? request(app).delete(url).auth(ownerToken, { type: "bearer" })
+          : request(app)
+              .patch(`${url}/${action}`)
+              .auth(ownerToken, { type: "bearer" });
     await response
       .expect(404)
       .expect(({ body }) => expect(body.code).toBe("NOT_FOUND"));
@@ -66,21 +97,35 @@ test.each([
   { status: "CANCELLED" },
 ])("rejects malformed payload patch %j", async (patch) => {
   const payload = Object.keys(patch).length === 0 ? {} : { ...slot, ...patch };
-  await request(app).post(`${base}/reservations`).send(payload).expect(400);
+  await request(app)
+    .post(`${base}/reservations`)
+    .auth(ownerToken, { type: "bearer" })
+    .send(payload)
+    .expect(400);
   expect(await ReservationModel.countDocuments()).toBe(0);
 });
 test.each(["resourceId", "userId", "startTime", "endTime"])(
   "rejects missing %s",
   async (key) => {
-    const payload: Record<string, unknown> = { ...slot };
-    delete payload[key];
-    await request(app).post(`${base}/reservations`).send(payload).expect(400);
+    const payload = Object.fromEntries(
+      Object.entries(slot).filter(([field]) => field !== key),
+    );
+    await request(app)
+      .post(`${base}/reservations`)
+      .auth(ownerToken, { type: "bearer" })
+      .send(payload)
+      .expect(400);
   },
 );
 test("rejects nonobject JSON and malformed JSON", async () => {
-  await request(app).post(`${base}/reservations`).send([]).expect(400);
   await request(app)
     .post(`${base}/reservations`)
+    .auth(ownerToken, { type: "bearer" })
+    .send([])
+    .expect(400);
+  await request(app)
+    .post(`${base}/reservations`)
+    .auth(ownerToken, { type: "bearer" })
     .set("Content-Type", "application/json")
     .send("{")
     .expect(400);
@@ -88,17 +133,22 @@ test("rejects nonobject JSON and malformed JSON", async () => {
 test("maps unknown resource and unavailable resource failures", async () => {
   await request(app)
     .post(`${base}/reservations`)
+    .auth(ownerToken, { type: "bearer" })
     .send({ ...slot, resourceId: "missing" })
     .expect(400);
   await request(app)
     .post(`${base}/reservations`)
+    .auth(ownerToken, { type: "bearer" })
     .send({ ...slot, resourceId: "res-104" })
     .expect(409);
 });
 test("concurrent HTTP booking attempts return one 201 and remaining 409", async () => {
   const responses = await Promise.all(
     Array.from({ length: 4 }, () =>
-      request(app).post(`${base}/reservations`).send(slot),
+      request(app)
+        .post(`${base}/reservations`)
+        .auth(ownerToken, { type: "bearer" })
+        .send(slot),
     ),
   );
   expect(responses.map((r) => r.status).sort()).toEqual([201, 409, 409, 409]);
@@ -157,4 +207,74 @@ test("health endpoint", async () => {
       expect(body.status).toBe("ok");
       expect(Number.isFinite(Date.parse(body.timestamp))).toBe(true);
     });
+});
+
+test("requires a valid, unexpired token and restricts every reservation action to the owner", async () => {
+  const collection = `${base}/reservations`;
+  const expired = await signTestToken(slot.userId, testSigningKey, 1);
+  const invalidSignature = await signTestToken(slot.userId, new Uint8Array(32));
+  await request(app).post(collection).send(slot).expect(401);
+  for (const token of [expired, invalidSignature]) {
+    await request(app)
+      .post(collection)
+      .auth(token, { type: "bearer" })
+      .send(slot)
+      .expect(401);
+  }
+  await request(app)
+    .post(collection)
+    .auth(otherToken, { type: "bearer" })
+    .send(slot)
+    .expect(403);
+  await request(app)
+    .get(`${collection}/user/${slot.userId}`)
+    .auth(otherToken, { type: "bearer" })
+    .expect(403);
+  await request(app)
+    .post(collection)
+    .auth(ownerToken, { type: "bearer" })
+    .send(slot)
+    .expect(201);
+  const record = await ReservationModel.findOne({
+    userId: slot.userId,
+  }).orFail();
+  const url = `${collection}/${record.publicId}`;
+  await request(app).get(url).auth(otherToken, { type: "bearer" }).expect(404);
+  await request(app)
+    .patch(`${url}/confirm`)
+    .auth(otherToken, { type: "bearer" })
+    .expect(404);
+  await request(app)
+    .patch(`${url}/cancel`)
+    .auth(otherToken, { type: "bearer" })
+    .expect(404);
+  await request(app)
+    .delete(url)
+    .auth(otherToken, { type: "bearer" })
+    .expect(404);
+  await request(app)
+    .get(url)
+    .auth(ownerToken, { type: "bearer" })
+    .expect(200)
+    .expect(({ body }) => expect(body.status).toBe("CONFIRMED"));
+});
+
+test("rejects unsafe body keys and ambiguous reservation query parameters", async () => {
+  const collection = `${base}/reservations`;
+  for (const payload of [
+    { ...slot, resourceId: { $eq: slot.resourceId } },
+    { ...slot, "resource.id": slot.resourceId },
+    JSON.parse('{"__proto__":{}}'),
+  ]) {
+    await request(app)
+      .post(collection)
+      .auth(ownerToken, { type: "bearer" })
+      .send(payload)
+      .expect(400);
+  }
+  await request(app)
+    .get(`${collection}/user/${slot.userId}?userId=a&userId=b`)
+    .auth(ownerToken, { type: "bearer" })
+    .expect(400);
+  expect(await ReservationModel.countDocuments()).toBe(0);
 });

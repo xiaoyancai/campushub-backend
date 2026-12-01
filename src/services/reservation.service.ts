@@ -28,9 +28,9 @@ export class ReservationFailure extends Error {
 export interface ReservationService {
   create(input: CreateReservationRequest): Promise<Reservation>;
   listForUser(userId: string): Promise<Reservation[]>;
-  getById(id: string): Promise<Reservation | undefined>;
-  cancel(id: string): Promise<boolean>;
-  confirm(id: string): Promise<Reservation | undefined>;
+  getById(id: string, userId: string): Promise<Reservation | undefined>;
+  cancel(id: string, userId: string): Promise<boolean>;
+  confirm(id: string, userId: string): Promise<Reservation | undefined>;
 }
 type PopulatedReservation = Omit<ReservationRecord, "resourceId"> & {
   resourceId: ResourceRecord | null;
@@ -65,7 +65,7 @@ export function createReservationService(): ReservationService {
       return ResourceModel.db.transaction(
         async (session): Promise<Reservation> => {
           const resource = await ResourceModel.findOneAndUpdate(
-            { publicId: input.resourceId },
+            { publicId: { $eq: input.resourceId } },
             { $inc: { bookingVersion: 1 } },
             { returnDocument: "after", session },
           );
@@ -106,17 +106,29 @@ export function createReservationService(): ReservationService {
         },
       );
     },
-    async confirm(id: string): Promise<Reservation | undefined> {
+    async confirm(
+      id: string,
+      userId: string,
+    ): Promise<Reservation | undefined> {
       // Conditional update makes cancellation terminal, even during concurrent requests.
       const record = await ReservationModel.findOneAndUpdate(
-        { publicId: id, status: { $in: ["PENDING", "CONFIRMED"] } },
+        {
+          publicId: { $eq: id },
+          userId: { $eq: userId },
+          status: { $in: ["PENDING", "CONFIRMED"] },
+        },
         { $set: { status: "CONFIRMED" } },
         { returnDocument: "after" },
       )
         .populate<{ resourceId: ResourceRecord | null }>("resourceId")
         .lean();
       if (record) return toResponse(record);
-      if (await ReservationModel.exists({ publicId: id })) {
+      if (
+        await ReservationModel.exists({
+          publicId: { $eq: id },
+          userId: { $eq: userId },
+        })
+      ) {
         throw new ReservationFailure(
           "INVALID_TRANSITION",
           "Cancelled reservations cannot be confirmed.",
@@ -124,22 +136,28 @@ export function createReservationService(): ReservationService {
       }
       return undefined;
     },
-    async cancel(id: string): Promise<boolean> {
+    async cancel(id: string, userId: string): Promise<boolean> {
       const result = await ReservationModel.updateOne(
-        { publicId: id },
+        { publicId: { $eq: id }, userId: { $eq: userId } },
         { $set: { status: "CANCELLED" } },
       );
       return result.matchedCount > 0;
     },
-    async getById(id: string): Promise<Reservation | undefined> {
-      const record = await ReservationModel.findOne({ publicId: id })
+    async getById(
+      id: string,
+      userId: string,
+    ): Promise<Reservation | undefined> {
+      const record = await ReservationModel.findOne({
+        publicId: { $eq: id },
+        userId: { $eq: userId },
+      })
         .populate<{ resourceId: ResourceRecord | null }>("resourceId")
         .lean();
       return record ? toResponse(record) : undefined;
     },
     async listForUser(userId: string): Promise<Reservation[]> {
       const records = await ReservationModel.find({
-        userId,
+        userId: { $eq: userId },
       })
         .sort({ startTime: 1, publicId: 1 })
         .populate<{ resourceId: ResourceRecord | null }>("resourceId")

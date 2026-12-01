@@ -2,6 +2,17 @@ import { randomUUID } from "node:crypto";
 import { expect, test as base, type Page } from "@playwright/test";
 import type { Reservation } from "../src/contracts/reservation.contract.js";
 
+import { reservationSigningKey } from "../src/middleware/auth.js";
+import { signTestToken } from "../src/test/reservation-token.js";
+
+const signingKey = reservationSigningKey(
+  process.env.CAMPUSHUB_BROWSER_TEST_SECRET,
+);
+const tokenFor = (student: string) => signTestToken(student, signingKey, "20m");
+const headersFor = async (student: string) => ({
+  Authorization: `Bearer ${await tokenFor(student)}`,
+});
+
 const reservations = "/api/v1/reservations";
 const bookingsFor = (student: string) => `${reservations}/user/${student}`;
 
@@ -20,12 +31,15 @@ const test = base.extend<{ students: Students }>({
 
     // Release any slots used by this test before the next browser project starts.
     for (const student of Object.values(students)) {
-      const response = await request.get(bookingsFor(student));
+      const response = await request.get(bookingsFor(student), {
+        headers: await headersFor(student),
+      });
       await expect(response).toBeOK();
       const bookings: Reservation[] = await response.json();
       for (const booking of bookings) {
         const cancellation = await request.delete(
           `${reservations}/${booking.id}`,
+          { headers: await headersFor(student) },
         );
         expect(cancellation.status()).toBe(204);
       }
@@ -50,6 +64,9 @@ async function submitBooking(
 ) {
   await page.goto("/");
   await page.getByLabel("Student ID").fill(student);
+  await page
+    .getByLabel("Reservation access token")
+    .fill(await tokenFor(student));
   await page.getByRole("button", { name: "Apply", exact: true }).click();
 
   const filters = page.getByRole("group", { name: "Filter resource type" });
@@ -105,6 +122,7 @@ test("Student receives a conflict alert for an overlapping booking", async ({
   const start = tomorrowAt(14);
   const end = tomorrowAt(15);
   const existing = await request.post(reservations, {
+    headers: await headersFor(students.booker),
     data: {
       resourceId: "res-102",
       userId: students.booker,
@@ -127,7 +145,9 @@ test("Student receives a conflict alert for an overlapping booking", async ({
   );
   await expect(dialog).toBeVisible();
 
-  const bookings = await request.get(bookingsFor(students.contender));
+  const bookings = await request.get(bookingsFor(students.contender), {
+    headers: await headersFor(students.contender),
+  });
   await expect(bookings).toBeOK();
   expect(await bookings.json()).toEqual([]);
 });

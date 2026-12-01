@@ -1,3 +1,7 @@
+import {
+  signTestToken,
+  testSigningKey,
+} from "../src/test/reservation-token.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -6,7 +10,7 @@ import { createApp } from "../src/app.js";
 import { errorHandler } from "../src/middleware/error.middleware.js";
 
 test("request parsing errors retain safe 4xx responses", async () => {
-  const server = createApp().listen(0, "127.0.0.1");
+  const server = createApp(testSigningKey).listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
   assert(address && typeof address !== "string");
@@ -62,8 +66,14 @@ test("request parsing errors retain safe 4xx responses", async () => {
         },
       },
     ];
+    const token = await signTestToken("parser-test");
     for (const entry of cases) {
-      const response = await fetch(base + entry.path, entry.options);
+      const headers = new Headers(entry.options.headers);
+      headers.set("Authorization", `Bearer ${token}`);
+      const response = await fetch(base + entry.path, {
+        ...entry.options,
+        headers,
+      });
       assert.equal(response.status, entry.status);
       assert.match(
         response.headers.get("content-type") ?? "",

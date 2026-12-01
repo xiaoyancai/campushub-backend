@@ -7,6 +7,20 @@ import { connectDatabase, disconnectDatabase } from "../src/config/database.js";
 import { ResourceModel } from "../src/models/Resource.model.js";
 import { ReservationModel } from "../src/models/Reservation.model.js";
 import { seedResources } from "../src/services/seed.service.js";
+import {
+  signTestToken,
+  testSigningKey,
+} from "../src/test/reservation-token.js";
+
+async function authenticatedFetch(
+  url: string,
+  userId: string,
+  init?: RequestInit,
+): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  headers.set("Authorization", `Bearer ${await signTestToken(userId)}`);
+  return fetch(url, { ...init, headers });
+}
 let database: MongoMemoryReplSet | undefined;
 before(async () => {
   database = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
@@ -24,14 +38,15 @@ after(async () => {
   await database?.stop();
 });
 test("HTTP contract and reservation edge cases", async () => {
-  const server = createApp().listen(0, "127.0.0.1");
+  const server = createApp(testSigningKey).listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
   assert(address && typeof address !== "string");
   const base = `http://127.0.0.1:${address.port}/api/v1`;
   const request = async (path: string, body?: unknown) => {
-    const res = await fetch(
+    const res = await authenticatedFetch(
       base + path,
+      path === "/reservations/user/unknown" ? "unknown" : "user-456",
       body === undefined
         ? {}
         : {
@@ -156,7 +171,7 @@ test("HTTP contract and reservation edge cases", async () => {
 });
 
 test("DELETE cancels reservations, releases slots, and returns JSON 404 for unknown IDs", async () => {
-  const server = createApp().listen(0, "127.0.0.1");
+  const server = createApp(testSigningKey).listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
   assert(address && typeof address !== "string");
@@ -168,7 +183,7 @@ test("DELETE cancels reservations, releases slots, and returns JSON 404 for unkn
     endTime: "2026-10-01T11:00:00Z",
   };
   const create = (): Promise<Response> =>
-    fetch(`${base}/reservations`, {
+    authenticatedFetch(`${base}/reservations`, slot.userId, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(slot),
@@ -185,9 +200,13 @@ test("DELETE cancels reservations, releases slots, and returns JSON 404 for unkn
     );
     const url = `${base}/reservations/${reservation.id}`;
     assert.equal((await create()).status, 409);
-    const missing = await fetch(`${base}/reservations/nonexistent`, {
-      method: "DELETE",
-    });
+    const missing = await authenticatedFetch(
+      `${base}/reservations/nonexistent`,
+      slot.userId,
+      {
+        method: "DELETE",
+      },
+    );
     assert.equal(missing.status, 404);
     assert.match(
       missing.headers.get("content-type") ?? "",
@@ -200,17 +219,22 @@ test("DELETE cancels reservations, releases slots, and returns JSON 404 for unkn
     // A failed cancellation must not release another reservation's slot.
     assert.equal((await create()).status, 409);
     for (let attempt = 0; attempt < 2; attempt++) {
-      const cancelled = await fetch(url, { method: "DELETE" });
+      const cancelled = await authenticatedFetch(url, slot.userId, {
+        method: "DELETE",
+      });
       assert.equal(cancelled.status, 204);
       assert.equal(await cancelled.text(), "");
     }
-    const found = await fetch(url);
+    const found = await authenticatedFetch(url, slot.userId);
     assert.equal(found.status, 200);
     assert.deepEqual(await found.json(), {
       ...reservation,
       status: "CANCELLED",
     });
-    const active = await fetch(`${base}/reservations/user/cancel-user`);
+    const active = await authenticatedFetch(
+      `${base}/reservations/user/cancel-user`,
+      slot.userId,
+    );
     assert.equal(active.status, 200);
     assert.deepEqual(await active.json(), [
       { ...reservation, status: "CANCELLED" },
@@ -224,8 +248,8 @@ test("DELETE cancels reservations, releases slots, and returns JSON 404 for unkn
 });
 
 test("concurrent booking is atomic and survives a new app instance", async () => {
-  const first = createApp().listen(0, "127.0.0.1");
-  const second = createApp().listen(0, "127.0.0.1");
+  const first = createApp(testSigningKey).listen(0, "127.0.0.1");
+  const second = createApp(testSigningKey).listen(0, "127.0.0.1");
   await Promise.all([once(first, "listening"), once(second, "listening")]);
   const firstAddress = first.address(),
     secondAddress = second.address();
@@ -236,7 +260,7 @@ test("concurrent booking is atomic and survives a new app instance", async () =>
   try {
     const results = await Promise.all(
       [firstBase, secondBase].map((base) =>
-        fetch(`${base}/reservations`, {
+        authenticatedFetch(`${base}/reservations`, "parallel-user", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -250,15 +274,19 @@ test("concurrent booking is atomic and survives a new app instance", async () =>
     );
     assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
     assert.equal(await ReservationModel.countDocuments(), 1);
-    const read = await fetch(`${secondBase}/reservations/user/parallel-user`);
+    const read = await authenticatedFetch(
+      `${secondBase}/reservations/user/parallel-user`,
+      "parallel-user",
+    );
     const records: unknown = await read.json();
     assert(Array.isArray(records));
     assert.equal(records.length, 1);
     await disconnectDatabase();
     assert(database);
     await connectDatabase(database.getUri());
-    const persisted = await fetch(
+    const persisted = await authenticatedFetch(
       `${firstBase}/reservations/user/parallel-user`,
+      "parallel-user",
     );
     assert.deepEqual(await persisted.json(), records);
   } finally {
@@ -300,7 +328,7 @@ test("PENDING blocks overlap and seeding preserves existing records", async () =
 });
 
 test("Lab 4 availability filters, status transitions, history, and safe failures", async (t) => {
-  const server = createApp().listen(0, "127.0.0.1");
+  const server = createApp(testSigningKey).listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
   assert(address && typeof address !== "string");
@@ -312,7 +340,7 @@ test("Lab 4 availability filters, status transitions, history, and safe failures
     endTime: "2026-10-01T11:00:00Z",
   };
   const create = () =>
-    fetch(`${base}/reservations`, {
+    authenticatedFetch(`${base}/reservations`, slot.userId, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(slot),
@@ -346,39 +374,61 @@ test("Lab 4 availability filters, status transitions, history, and safe failures
     const url = `${base}/reservations/${record.publicId}`;
     assert.equal((await create()).status, 409);
     for (let i = 0; i < 2; i++) {
-      const confirmed = await fetch(`${url}/confirm`, { method: "PATCH" });
+      const confirmed = await authenticatedFetch(
+        `${url}/confirm`,
+        slot.userId,
+        { method: "PATCH" },
+      );
       assert.equal(confirmed.status, 200);
       const body: unknown = await confirmed.json();
       assert(body && typeof body === "object" && "status" in body);
       assert.equal(body.status, "CONFIRMED");
     }
     for (let i = 0; i < 2; i++) {
-      const cancelled = await fetch(`${url}/cancel`, { method: "PATCH" });
+      const cancelled = await authenticatedFetch(`${url}/cancel`, slot.userId, {
+        method: "PATCH",
+      });
       assert.equal(cancelled.status, 204);
       assert.equal(await cancelled.text(), "");
     }
     assert.equal((await create()).status, 201);
     assert.equal(
-      (await fetch(`${url}/confirm`, { method: "PATCH" })).status,
+      (
+        await authenticatedFetch(`${url}/confirm`, slot.userId, {
+          method: "PATCH",
+        })
+      ).status,
       409,
     );
     for (const action of ["cancel", "confirm"]) {
       assert.equal(
         (
-          await fetch(`${base}/reservations/missing/${action}`, {
-            method: "PATCH",
-          })
+          await authenticatedFetch(
+            `${base}/reservations/missing/${action}`,
+            slot.userId,
+            {
+              method: "PATCH",
+            },
+          )
         ).status,
         404,
       );
     }
     const history: unknown = await (
-      await fetch(`${base}/reservations/user/${slot.userId}`)
+      await authenticatedFetch(
+        `${base}/reservations/user/${slot.userId}`,
+        slot.userId,
+      )
     ).json();
     assert(Array.isArray(history));
     assert.equal(history.length, 2);
     assert.deepEqual(
-      await (await fetch(`${base}/reservations/user/other-student`)).json(),
+      await (
+        await authenticatedFetch(
+          `${base}/reservations/user/other-student`,
+          "other-student",
+        )
+      ).json(),
       [],
     );
     const failure = t.mock.method(ResourceModel, "find", () => {

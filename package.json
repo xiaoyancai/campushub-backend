@@ -13,30 +13,43 @@
     "dev:lab": "node --import tsx tools/lab-server.ts",
     "lint": "client/node_modules/.bin/eslint --config client/eslint.config.ts src tools test client/src client/integration client/vite.config.ts",
     "test:legacy": "node --import tsx --test test/*.test.ts",
-    "test:coverage": "npm test -- --coverage"
+    "test:coverage": "npm test -- --coverage",
+    "security:lint": "eslint --config eslint.config.ts --max-warnings=0 src"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "devDependencies": {
+    "@jest/globals": "^30.5.0",
     "@playwright/test": "^1.65.1",
+    "@types/eslint-plugin-security": "^3.0.1",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.2",
     "@types/supertest": "^7.2.1",
     "eslint": "^10.11.0",
+    "eslint-plugin-security": "^4.2.1",
     "jest": "^30.5.2",
+    "jiti": "2.7.0",
     "mongodb-memory-server": "^11.3.0",
     "prettier": "^3.9.8",
     "supertest": "^7.3.2",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "tsx": "^4.23.15",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0"
   },
   "dependencies": {
     "express": "^5.2.1",
+    "jose": "^6.2.19",
     "mongoose": "^9.10.1"
+  },
+  "overrides": {
+    "glob@>=9 <14.0.6": "14.0.6",
+    "test-exclude@7": {
+      "minimatch": "11.0.10"
+    }
   }
 }

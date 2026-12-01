@@ -56,9 +56,11 @@ paths:
   /reservations:
     post:
       operationId: createReservation
+      security:
+        - reservationBearer: []
       summary: Create a time-slotted reservation
       description:
-        Send only resourceId, userId, startTime and endTime. endTime must
+        Send only resourceId, userId, startTime and endTime. userId must equal the token subject. endTime must
         be after startTime. PENDING and CONFIRMED reservations block overlapping half-open
         intervals [startTime, endTime); adjacent slots are allowed. Compare instants
         with timezone offsets. Unavailable resources return 409.
@@ -74,6 +76,10 @@ paths:
               startTime: "2026-10-01T10:00:00Z"
               endTime: "2026-10-01T11:00:00Z"
       responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "413":
           $ref: "#/components/responses/BodyTooLarge"
         "415":
@@ -107,10 +113,12 @@ paths:
   /reservations/user/{userId}:
     get:
       operationId: listUserReservations
+      security:
+        - reservationBearer: []
       summary: List all student reservations
       description:
         Includes PENDING, CONFIRMED and CANCELLED bookings, sorted by startTime
-        and ID. Unknown users return an empty array.
+        and ID. The path userId must equal the token subject. Accounts with no bookings receive an empty array.
       parameters:
         - name: userId
           in: path
@@ -120,6 +128,10 @@ paths:
             minLength: 1
             pattern: \S
       responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "413":
           $ref: "#/components/responses/BodyTooLarge"
         "415":
@@ -147,6 +159,8 @@ paths:
   /reservations/{id}:
     get:
       operationId: getReservation
+      security:
+        - reservationBearer: []
       summary: Get a reservation by ID
       parameters:
         - name: id
@@ -155,6 +169,8 @@ paths:
           schema:
             type: string
       responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "400":
           $ref: "#/components/responses/InvalidRequest"
         "413":
@@ -170,13 +186,15 @@ paths:
               schema:
                 $ref: "#/components/schemas/Reservation"
         "404":
-          description: Reservation not found.
+          description: The reservation is missing or belongs to a different account.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
     delete:
       operationId: cancelReservation
+      security:
+        - reservationBearer: []
       summary: Cancel a reservation
       description: Marks the reservation CANCELLED, retaining it for lookup and releasing its time slot. Repeated cancellation returns 204.
       parameters:
@@ -186,6 +204,8 @@ paths:
           schema:
             type: string
       responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "400":
           $ref: "#/components/responses/InvalidRequest"
         "413":
@@ -197,7 +217,7 @@ paths:
         "204":
           description: Reservation cancelled successfully. No response body.
         "404":
-          description: Reservation not found.
+          description: The reservation is missing or belongs to a different account.
           content:
             application/json:
               schema:
@@ -205,6 +225,8 @@ paths:
   /reservations/{id}/cancel:
     patch:
       operationId: cancelReservationStatus
+      security:
+        - reservationBearer: []
       summary: Cancel a reservation
       description: Idempotently marks a reservation CANCELLED and frees its slot. Cancellation is terminal.
       parameters:
@@ -214,6 +236,8 @@ paths:
           schema:
             type: string
       responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "400":
           $ref: "#/components/responses/InvalidRequest"
         "413":
@@ -223,7 +247,7 @@ paths:
         "204":
           description: Cancelled successfully. No response body.
         "404":
-          description: Reservation not found.
+          description: The reservation is missing or belongs to a different account.
           content:
             application/json:
               schema:
@@ -237,6 +261,8 @@ paths:
   /reservations/{id}/confirm:
     patch:
       operationId: confirmReservationStatus
+      security:
+        - reservationBearer: []
       summary: Confirm a reservation
       description: Transitions PENDING to CONFIRMED. Already confirmed is idempotent; CANCELLED returns 409.
       parameters:
@@ -246,6 +272,8 @@ paths:
           schema:
             type: string
       responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "400":
           $ref: "#/components/responses/InvalidRequest"
         "413":
@@ -265,7 +293,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: Reservation not found.
+          description: The reservation is missing or belongs to a different account.
           content:
             application/json:
               schema:
@@ -277,9 +305,26 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 components:
+  securitySchemes:
+    reservationBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   responses:
+    Unauthorized:
+      description: Missing, invalid or expired reservation access token.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: The supplied userId differs from the token subject.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
     InvalidRequest:
-      description: Invalid URL parameter encoding or malformed JSON request body.
+      description: Invalid URL encoding, malformed JSON, unsupported reservation query parameters or unsafe body keys.
       content:
         application/json:
           schema:

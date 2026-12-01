@@ -14,6 +14,7 @@ docker exec campushub-mongo mongosh --quiet --eval 'rs.initiate({_id:"rs0",membe
 # Wait until this reports true before seeding:
 docker exec campushub-mongo mongosh --quiet --eval 'db.hello().isWritablePrimary'
 export MONGODB_URI='mongodb://127.0.0.1:27017/campushub?replicaSet=rs0'
+export RESERVATION_JWT_SECRET=$(openssl rand -hex 32)
 npm run seed
 npm run dev
 ```
@@ -36,7 +37,7 @@ Resources retain public IDs such as `res-101`; reservations retain generated UUI
 
 Booking writes increment an internal resource `bookingVersion` within the same transaction as overlap checking and insertion. Competing bookings on the same resource cause a write conflict and transaction retry, so only one overlapping request succeeds, even across app instances. The overlap rule remains `[startTime, endTime)`; adjacent slots are allowed.
 
-The Lab 2 contract has `security: []` and no tenant or authentication context. This lab preserves that scope; it does not implement production multi-tenant access control or accept a client-supplied tenant identifier.
+Reservation endpoints require an owner-scoped bearer JWT. See the [security audit](docs/security-audit.md) for the signing contract and [local token setup](FRONTEND.md#quick-local-review-no-external-mongodb-required) for development. Resource listing and health checks are public.
 
 ## Automated verification
 
@@ -50,16 +51,20 @@ Tests start an isolated, real single-node MongoDB replica set with the developme
 
 ## Manual HTTP tests
 
+Set `TOKEN` to a valid JWT for `user-456`, signed with the key used by the running API.
+
 ```bash
 curl -i 'http://localhost:3000/api/v1/resources'
 curl -i 'http://localhost:3000/api/v1/resources?type=ROOM'
 curl -i 'http://localhost:3000/api/v1/resources?type='
 curl -i -X POST 'http://localhost:3000/api/v1/reservations' \
+  -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"resourceId":"res-101","userId":"user-456","startTime":"2026-10-01T10:00:00Z","endTime":"2026-10-01T11:00:00Z"}'
 # Repeat the POST above: 409 DOUBLE_BOOKING.
-curl -i 'http://localhost:3000/api/v1/reservations/user/user-456'
+curl -i -H "Authorization: Bearer $TOKEN" 'http://localhost:3000/api/v1/reservations/user/user-456'
 curl -i -X POST 'http://localhost:3000/api/v1/reservations' \
+  -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{}'
 ```
 
@@ -96,6 +101,7 @@ The `client/` application provides resource browsing, booking and cancellation. 
 ```bash
 npm ci
 npm ci --prefix client
+export RESERVATION_JWT_SECRET=$(openssl rand -hex 32)
 npm run dev:lab
 ```
 

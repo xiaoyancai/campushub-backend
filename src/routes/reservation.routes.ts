@@ -1,9 +1,17 @@
 import { Router } from "express";
 import { createReservationControllers } from "../controllers/reservation.controller.js";
 
-export function createReservationRouter(): Router {
+import { authenticateReservation } from "../middleware/auth.js";
+import { sanitizeReservation } from "../middleware/sanitize.js";
+
+export function createReservationRouter(key: Uint8Array): Router {
   const router = Router();
   const controller = createReservationControllers();
+  router.use(
+    "/reservations",
+    authenticateReservation(key),
+    sanitizeReservation,
+  );
   router.post("/reservations", controller.createReservation);
   router.get("/reservations/user/:userId", controller.listUserReservations);
   router.get("/reservations/:id", controller.getReservation);

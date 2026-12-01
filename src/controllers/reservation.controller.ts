@@ -3,11 +3,18 @@ import {
   createReservationService,
   type ReservationService,
 } from "../services/reservation.service.js";
+import type { AuthenticatedLocals } from "../middleware/auth.js";
 import type { Reservation, ErrorResponse } from "../types/reservation.js";
 
 type Params = Record<string, string>;
 type Query = Record<string, unknown>;
-type Handler<T> = RequestHandler<Params, T | ErrorResponse, unknown, Query>;
+type Handler<T> = RequestHandler<
+  Params,
+  T | ErrorResponse,
+  unknown,
+  Query,
+  AuthenticatedLocals
+>;
 interface ReservationControllers {
   createReservation: Handler<Reservation>;
   listUserReservations: Handler<Reservation[]>;
@@ -15,9 +22,9 @@ interface ReservationControllers {
   cancelReservation: Handler<void>;
   confirmReservation: Handler<Reservation>;
 }
-function fail(
-  response: Response,
-  status: 400 | 404 | 409,
+function fail<T>(
+  response: Response<T | ErrorResponse, AuthenticatedLocals>,
+  status: 400 | 403 | 404,
   code: string,
   message: string,
 ): void {
@@ -32,8 +39,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 export function validDateTime(value: unknown): value is string {
   if (typeof value !== "string") return false;
+  // All accepted ISO 8601 timestamps contain at most 29 characters.
+  if (value.length > 29) return false;
   const match =
-    /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(
+    /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d|\.\d\d|\.\d\d\d)?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(
       value,
     );
   if (!match) return false;
@@ -71,10 +80,20 @@ export function createReservationControllers(
         );
         return;
       }
+      const subject = response.locals.subject;
+      if (body.userId !== subject) {
+        fail(
+          response,
+          403,
+          "FORBIDDEN",
+          "You can only book for your own account.",
+        );
+        return;
+      }
       response.status(201).json(
         await service.create({
           resourceId: body.resourceId,
-          userId: body.userId,
+          userId: subject,
           startTime: body.startTime,
           endTime: body.endTime,
         }),
@@ -83,7 +102,9 @@ export function createReservationControllers(
     async confirmReservation(request, response): Promise<void> {
       const id = request.params.id;
       const reservation =
-        id === undefined ? undefined : await service.confirm(id);
+        id === undefined
+          ? undefined
+          : await service.confirm(id, response.locals.subject);
       if (!reservation) {
         fail(response, 404, "NOT_FOUND", "Reservation not found.");
         return;
@@ -92,7 +113,10 @@ export function createReservationControllers(
     },
     async cancelReservation(request, response): Promise<void> {
       const id = request.params.id;
-      if (id === undefined || !(await service.cancel(id))) {
+      if (
+        id === undefined ||
+        !(await service.cancel(id, response.locals.subject))
+      ) {
         fail(response, 404, "NOT_FOUND", "Reservation not found.");
         return;
       }
@@ -101,7 +125,9 @@ export function createReservationControllers(
     async getReservation(request, response): Promise<void> {
       const id = request.params.id;
       const reservation =
-        id === undefined ? undefined : await service.getById(id);
+        id === undefined
+          ? undefined
+          : await service.getById(id, response.locals.subject);
       if (reservation === undefined) {
         fail(response, 404, "NOT_FOUND", "Reservation not found.");
         return;
@@ -114,7 +140,17 @@ export function createReservationControllers(
         fail(response, 400, "VALIDATION_ERROR", "userId must be non-empty.");
         return;
       }
-      response.status(200).json(await service.listForUser(userId));
+      const subject = response.locals.subject;
+      if (userId !== subject) {
+        fail(
+          response,
+          403,
+          "FORBIDDEN",
+          "You can only read your own bookings.",
+        );
+        return;
+      }
+      response.status(200).json(await service.listForUser(subject));
     },
   };
 }

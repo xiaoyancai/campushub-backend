@@ -9,6 +9,14 @@ Requires Node 22.12+ and npm. From this repository:
 ```bash
 npm ci
 npm ci --prefix client
+export RESERVATION_JWT_SECRET=$(openssl rand -hex 32)
+STUDENT_ID=student-001 node --import tsx --input-type=module -e '
+  import { reservationSigningKey } from "./src/middleware/auth.ts";
+  import { signTestToken } from "./src/test/reservation-token.ts";
+  console.log(await signTestToken(
+    process.env.STUDENT_ID, reservationSigningKey(process.env.RESERVATION_JWT_SECRET), "30m",
+  ));
+'
 npm run dev:lab
 ```
 
@@ -18,7 +26,7 @@ In a second terminal:
 npm run dev --prefix client
 ```
 
-Open http://127.0.0.1:5173. `dev:lab` starts the actual Express API with a temporary MongoDB replica set and four seeded resources. The first run downloads a MongoDB binary. Data resets on shutdown. For persistent data, use the existing backend setup with `MONGODB_URI`, seed via `npm run seed`, and use `npm run dev` instead. Do not run both APIs simultaneously.
+Open http://127.0.0.1:5173. Enter `student-001` and paste the printed token into **Reservation access token**, then select **Apply**. The command issues a disposable token for the local database. For the README curl examples, use `STUDENT_ID=user-456` and the same signing key as the running API. `dev:lab` starts the actual Express API with a temporary MongoDB replica set and four seeded resources. The first run downloads a MongoDB binary. Data resets on shutdown. For persistent data, use the existing backend setup with `MONGODB_URI`, seed via `npm run seed`, and use `npm run dev` instead. Do not run both APIs simultaneously.
 
 ## Implemented
 
@@ -26,7 +34,7 @@ Open http://127.0.0.1:5173. `dev:lab` starts the actual Express API with a tempo
 - Booking form validates timestamps and end > start, converts local times to ISO UTC, and submits exactly the four writable contract fields.
 - Explicit DOUBLE_BOOKING and RESOURCE_UNAVAILABLE 409 alerts; retry after failures; 15-second request timeout.
 - My bookings loads the selected student's active reservations, resolves resource names, cancels via DELETE (204), and refreshes from the API.
-- Student ID switcher (not authentication). The current backend exposes userId and has no login/session contract.
+- The student selector takes a matching reservation access token. The client keeps the credential in memory for the current page and sends it on reservation requests.
 - Stale read requests are aborted. Pending mutations disable controls. Frontend guidelines are appended to AGENTS.md.
 
 The default Axios base URL is `/api/v1`. Vite proxies `/api` to `http://127.0.0.1:3000`, so local development needs no CORS change. For deployment, serve API and client under one origin or configure a real API URL and backend CORS. Optional configuration is documented in `client/.env.example`; Vite variables are public and must never contain secrets.
