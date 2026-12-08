@@ -73,13 +73,3 @@ I learned to turn intent into checks that another person can repeat. When an ava
 The context files became a way to preserve decisions across sessions. Stable architecture and security constraints belong in the repository rules. The shorter tool entry point directs the agent toward the files that matter. I cannot infer token savings from file size alone, but I can check whether a fresh agent locates the contract, error handler, and relevant hooks from a bounded set of files.
 
 Finally, deploying the application changed how I define verification. Local coverage says something about exercised branches in selected files. A green browser pipeline tests the workflow in another environment. A live reservation shows that hosting, browser origin policy, authentication, and database configuration work together. Those observations support different claims, and the handoff must keep them distinct. My role now is to make decisions legible, give the agent testable constraints, and preserve enough evidence for a reviewer to challenge the result. The strongest handoff lets the next maintainer repeat the checks, identify the source of a discrepancy, and make a change.
-
-## Five-minute walkthrough
-
-| Time | Screen and action | What to say |
-| --- | --- | --- |
-| 0:00–2:00 | Open the live app with a disposable student token already entered. Book Study Room 302, open **My bookings**, then attempt the same time range again. Show the conflict and cancel the test booking. | Explain how the confirmation, owner-scoped active list, and overlap alert demonstrate the live frontend, API, and Atlas working together. |
-| 2:00–4:00 | Open `CLAUDE.md`, `AGENTS.md`, and the first two Lab 4 steering incidents in the IDE. Use the Git diff from `80178f7` for the original rules. | Explain why the fixture and contract became the authority for corrections. Point out where durable rules live and how the shorter context entry point guides discovery. |
-| 4:00–5:00 | Show the passing GitHub Actions run and a terminal running `npm test`. Keep the completed output from an earlier run visible if the full suite outlasts the recording. | Identify the coverage scope and distinguish CI acceptance from the public reservation smoke test. |
-
-Warm the deployed API before recording. Use a disposable, short-lived authorization token from the operator and display only the app, IDE, CI, and terminal. Keep credentials, clipboard, dashboards with secrets, and unrelated windows outside the captured area. Record a single take and verify the video link in a signed-out browser before adding it to the README and tagging the final release.

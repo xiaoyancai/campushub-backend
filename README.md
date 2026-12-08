@@ -95,4 +95,4 @@ See [GitHub Actions](https://github.com/xiaoyancai/campushub-backend/actions) fo
 
 ## Demonstration
 
-Public screencast link pending recording and upload. The [walkthrough outline](docs/prompt-trajectory-report.md#five-minute-walkthrough) identifies the live booking flow, agent steering example, and verification screens.
+Public screencast link pending recording and upload.
