@@ -1,6 +1,6 @@
 # CampusHub frontend lab
 
-React + TypeScript + Vite + Axios + CSS Modules. The existing backend and OpenAPI are retained. The frontend runs locally; no hosted deployment is required.
+React + TypeScript + Vite + Axios + CSS Modules. The existing backend and OpenAPI are retained. For local setup and production links, see the [onboarding guide](README.md).
 
 ## Quick local review (no external MongoDB required)
 
@@ -44,7 +44,7 @@ The default Axios base URL is `/api/v1`. Vite proxies `/api` to `http://127.0.0.
 ```bash
 npm run typecheck
 npm run lint
-npm test
+npm run test:backend
 npm run build --prefix client
 npm test --prefix client
 ```

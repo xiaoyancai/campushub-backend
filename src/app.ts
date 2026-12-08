@@ -32,7 +32,7 @@ export function createApp(
         request.method === "OPTIONS" &&
         request.get("Access-Control-Request-Method")
       ) {
-        response.set("Access-Control-Allow-Methods", "GET, POST, DELETE");
+        response.set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE");
         response.set(
           "Access-Control-Allow-Headers",
           "Authorization, Content-Type",

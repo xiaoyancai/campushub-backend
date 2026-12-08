@@ -35,19 +35,21 @@ jobs:
       - run: npm audit --prefix client --audit-level=high
       - run: npm run typecheck
       - run: npx --no-install tsc -p tools/auto-heal/tsconfig.json
-      - run: node --import tsx --test tools/auto-heal/runner.test.ts
+      - run: npm run test:tooling
       - name: Jest (preserve failing exit status)
         id: jest
         shell: bash
         run: |
           set -o pipefail
-          npm test -- --ci --runInBand 2>&1 | tee test-results.log
+          npm run test:coverage -- --ci --runInBand 2>&1 | tee test-results.log
       - uses: actions/upload-artifact@v4
         if: ${{ always() && steps.jest.outcome != 'skipped' }}
         with:
           name: jest-failure-context
           path: test-results.log
           retention-days: 7
+      - run: npm run test:legacy
+      - run: npm --prefix client test
   e2e:
     runs-on: ubuntu-24.04
     container:
@@ -68,7 +70,7 @@ jobs:
             client/package-lock.json
       - run: npm ci
       - run: npm ci --prefix client
-      - run: npx playwright test
+      - run: npm run test:e2e
         env:
           # Firefox requires the home directory to belong to the container user.
           HOME: /root
@@ -124,7 +126,7 @@ jobs:
           npm run lint
           npm run typecheck
           npx --no-install tsc -p tools/auto-heal/tsconfig.json
-          npm test -- --ci --runInBand 2>&1 | tee .auto-heal/verification.log
+          npm run test:coverage -- --ci --runInBand 2>&1 | tee .auto-heal/verification.log
           git diff --check
       - name: Open one remediation PR
         env:

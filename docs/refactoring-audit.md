@@ -38,4 +38,4 @@ This verifies bounded source retrieval, not a measured minimum token count. No t
 - Repository ESLint passed.
 - Frontend production build passed. Frontend tests: 10 passed (9 workflow tests and 1 real MongoDB/API integration test). Use the same temporary MongoDB cache environment variable for the frontend integration suite.
 
-For backend integration tests in a restricted environment, use `MONGOMS_DOWNLOAD_DIR=/tmp/campushub-mongodb npm test` to keep downloaded MongoDB test binaries in a writable temporary cache.
+For backend integration tests in a restricted environment, use `MONGOMS_DOWNLOAD_DIR=/tmp/campushub-mongodb npm run test:backend` to keep downloaded MongoDB test binaries in a writable temporary cache.

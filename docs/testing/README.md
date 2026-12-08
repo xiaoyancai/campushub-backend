@@ -1,11 +1,12 @@
 # Automated testing
 
-Run `npm ci`, then:
+Install dependencies and Playwright browsers before running the full suite:
 
 ```sh
+npm ci
+npm ci --prefix client
+npx playwright install chromium firefox webkit
 npm test
-npm run test:coverage
-npm run test:legacy
 npm run typecheck
 npx tsc --noEmit -p tsconfig.test.json
 npm run lint
@@ -23,9 +24,9 @@ Jest uses ts-jest with strict TypeScript settings. TypeScript 6 is used because 
 
 Service tests exercise real database operations rather than mocking transactions. Resource creation is tested through the existing idempotent seed service; this API has no resource-creation endpoint. Supertest exercises the Express application through its HTTP boundary.
 
-Coverage includes every production file in `src/services/` and `src/controllers/`, including files not imported by tests. HTML/LCOV reports are regenerated in ignored `coverage/`; the JSON summary beside this document records the verified submission result.
+Coverage includes every production file in `src/services/` and `src/controllers/`, including files not imported by tests. HTML/LCOV reports are regenerated in ignored `coverage/`; the JSON summary beside this document records the original lab result. See the [final audit](../prompt-trajectory-report.md#tests-and-coverage) for the current verification.
 
-## Verified result
+## Original lab checkpoint
 
 - 2 Jest suites, 55 tests passed.
 - Services: 100% statements, 100% branches.
