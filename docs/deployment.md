@@ -2,9 +2,9 @@
 
 | Deliverable | Status |
 | --- | --- |
-| Live application URL | Pending Render deployment |
-| Live API health check URL | Pending Render deployment, path `/api/v1/health` |
-| Public reservation end-to-end check | Pending both live URLs |
+| Live application URL | [CampusHub](https://campushub-web-z5lq.onrender.com/) |
+| Live API health check URL | [API health](https://campushub-api-03az.onrender.com/api/v1/health) |
+| Public reservation end-to-end check | Passed on December 7, 2026 (Pacific time) |
 
 ## Local containers
 
@@ -31,9 +31,15 @@ On December 7, 2026, both Docker images built successfully on an Apple Silicon M
 
 1. Create an [Atlas Free cluster](https://www.mongodb.com/docs/atlas/tutorial/deploy-free-tier-cluster/). Create a database user with read/write access to the `campushub` database and add the API service's Render outbound addresses to the Atlas IP access list. Copy the driver URI with the database path set to `/campushub`.
 2. Connect the private repository in Render and create a [Blueprint](https://render.com/docs/blueprint-spec) from `render.yaml`. The Blueprint defines a Docker API service and a static React site.
-3. In the API service, set `MONGODB_URI` to the Atlas URI, `RESERVATION_JWT_SECRET` to a new random value of at least 32 bytes, and `CLIENT_ORIGIN` to the exact frontend origin with no trailing slash. The manifest sets `NODE_ENV=production`. The API startup command seeds sample resources idempotently before starting Express.
+3. In the API service, set `MONGODB_URI` to the Atlas URI, `RESERVATION_JWT_SECRET` to a new random value of at least 32 bytes, and `CLIENT_ORIGIN` to the exact frontend origin with no trailing slash. The manifest sets `NODE_ENV=production`. The Dockerfile's default command seeds sample resources idempotently before starting Express. Leave the Render Docker Command override blank.
 4. In the static site, set `VITE_API_BASE_URL` to the API origin followed by `/api/v1`. Use the actual service URLs assigned by Render for steps 3 and 4, and redeploy after updating either value. Vite reads its setting at build time.
 5. Open the frontend, check that the resources load, and request the API health URL. Record the two verified URLs in the table.
+
+## Public verification
+
+The public API health check returned HTTP 200 with `status: ok`. The Render frontend loaded resources from the API with CORS enabled for its HTTPS origin. In the public browser interface, a test student booked Study Room 302 and saw the confirmation and an active booking. Attempting to book the same window displayed the overlap alert. The test reservation was canceled, and the student's active bookings list was empty afterward.
+
+The API uses an Atlas Free (M0) cluster in Oregon. The application database user has `readWrite` access to `campushub`; the Atlas IP access list contains only the two outbound ranges shown for the Render API service.
 
 ## Reservation browser check
 
@@ -46,4 +52,4 @@ CAMPUSHUB_E2E_API_URL="$API_ORIGIN" \
 npx playwright test --project=chromium
 ```
 
-For Compose, use `http://localhost:3000` and `http://localhost:5000` as the two origins and the local signing secret. For Render, use the two HTTPS origins and the production secret. Record the production test date and result in the table after it passes.
+For Compose, use `http://localhost:3000` and `http://localhost:5000` as the two origins and the local signing secret. For Render, use the two HTTPS origins and the production secret.
