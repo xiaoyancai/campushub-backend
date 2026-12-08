@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: campushub-api
+    runtime: docker
+    plan: free
+    dockerCommand: /bin/sh -ec 'node dist/seed.js && exec node dist/app.js'
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: RESERVATION_JWT_SECRET
+        sync: false
+
+  - type: web
+    name: campushub-web
+    runtime: static
+    buildCommand: npm --prefix client ci --include=dev && npm --prefix client run build
+    staticPublishPath: ./client/dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_API_BASE_URL
+        sync: false

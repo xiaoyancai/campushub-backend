@@ -18,6 +18,32 @@ export function createApp(
 ): Express {
   const app = express();
 
+  const clientOrigin = process.env.CLIENT_ORIGIN?.trim();
+  if (clientOrigin) {
+    app.use("/api/v1", (request, response, next) => {
+      response.vary("Origin");
+      if (request.get("Origin") !== clientOrigin) {
+        next();
+        return;
+      }
+
+      response.set("Access-Control-Allow-Origin", clientOrigin);
+      if (
+        request.method === "OPTIONS" &&
+        request.get("Access-Control-Request-Method")
+      ) {
+        response.set("Access-Control-Allow-Methods", "GET, POST, DELETE");
+        response.set(
+          "Access-Control-Allow-Headers",
+          "Authorization, Content-Type",
+        );
+        response.sendStatus(204);
+        return;
+      }
+      next();
+    });
+  }
+
   app.use(express.json());
   app.use("/api/v1/health", healthRouter);
   app.use("/api/v1/resources", resourceRouter);

@@ -13,7 +13,8 @@ const headersFor = async (student: string) => ({
   Authorization: `Bearer ${await tokenFor(student)}`,
 });
 
-const reservations = "/api/v1/reservations";
+const apiOrigin = process.env.CAMPUSHUB_E2E_API_URL ?? "";
+const reservations = `${apiOrigin.replace(/\/$/, "")}/api/v1/reservations`;
 const bookingsFor = (student: string) => `${reservations}/user/${student}`;
 
 type Students = {
