@@ -5,6 +5,7 @@
 !src/
 !src/**
 !client/
+client/*
 !client/package.json
 !client/package-lock.json
 !client/tsconfig.json
@@ -15,3 +16,9 @@
 !client/public/
 !client/public/**
 !client/nginx.conf
+
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/.git

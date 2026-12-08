@@ -25,7 +25,7 @@ If you already have an `.env`, set `RESERVATION_JWT_SECRET` to a random value of
 
 ## Local verification
 
-The production builds passed. Chrome confirmed reservation creation and the overlapping-booking alert using a local MongoDB replica set and separate frontend and API origins. The API returned CORS headers for the configured origin and omitted them for an unrelated origin. The host used for this verification did not have Docker installed, so the Docker image builds and Compose startup still need to be run on a Docker host.
+On December 7, 2026, both Docker images built successfully on an Apple Silicon Mac using Colima. Docker Compose brought up the MongoDB replica set, Express API, and Nginx frontend. The direct API health check returned `status: ok`, and the Nginx API proxy returned the four seeded resources. Chrome passed both reservation tests against the running Compose stack, including reservation creation and the overlapping-booking alert. The API host port was set to 15000 because port 5000 was in use.
 
 ## Render and MongoDB Atlas
 
