@@ -24,4 +24,4 @@ COPY --from=production-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 USER node
 EXPOSE 5000
-CMD ["node", "dist/app.js"]
+CMD ["/bin/sh", "-ec", "node dist/seed.js && exec node dist/app.js"]

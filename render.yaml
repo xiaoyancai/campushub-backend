@@ -3,7 +3,6 @@ services:
     name: campushub-api
     runtime: docker
     plan: free
-    dockerCommand: /bin/sh -ec 'node dist/seed.js && exec node dist/app.js'
     healthCheckPath: /api/v1/health
     envVars:
       - key: NODE_ENV
