@@ -2,8 +2,8 @@ import { jwtVerify, errors } from "jose";
 import type { RequestHandler } from "express";
 import { ConfigurationError } from "../config/environment.js";
 
-export const reservationIssuer = "campushub";
-export const reservationAudience = "campushub-reservations";
+import { reservationAudience, reservationIssuer } from "../contracts/reservation-auth.contract.js";
+export { reservationAudience, reservationIssuer };
 
 export interface AuthenticatedLocals {
   subject: string;
@@ -18,7 +18,10 @@ export function reservationSigningKey(secret: string | undefined): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-export function authenticateReservation(key: Uint8Array): RequestHandler {
+export function authenticateReservation(
+  key: Uint8Array,
+  audience = reservationAudience,
+): RequestHandler {
   return async (request, response, next): Promise<void> => {
     const token = request
       .get("Authorization")
@@ -28,7 +31,7 @@ export function authenticateReservation(key: Uint8Array): RequestHandler {
         const { payload } = await jwtVerify(token, key, {
           algorithms: ["HS256"],
           issuer: reservationIssuer,
-          audience: reservationAudience,
+          audience,
           requiredClaims: ["sub", "exp"],
         });
         if (typeof payload.sub === "string" && payload.sub.trim()) {

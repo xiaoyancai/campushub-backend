@@ -1,17 +1,47 @@
 import { useState } from "react";
-import { setReservationToken, type Resource } from "./api/campushubApi";
+import {
+  errorMessage,
+  setReservationToken,
+  startDemoSession,
+  type Resource,
+} from "./api/campushubApi";
+
 import { ResourceList } from "./components/ResourceList";
 import { BookingForm } from "./components/BookingForm";
 import { UserReservations } from "./components/UserReservations";
 import styles from "./styles.module.css";
+
+const operatorMode = new URLSearchParams(window.location.search).has("operator");
+
 export default function App() {
   const [tab, setTab] = useState<"explore" | "bookings">("explore");
-  const [userId, setUserId] = useState("student-001");
-  const [draft, setDraft] = useState(userId);
+  const [userId, setUserId] = useState(operatorMode ? "student-001" : "");
+  const [draft, setDraft] = useState("student-001");
+  const [startingDemo, setStartingDemo] = useState(false);
+  const [demoError, setDemoError] = useState("");
   const [tokenDraft, setTokenDraft] = useState("");
   const [selected, setSelected] = useState<Resource | null>(null);
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState("");
+
+  async function openDemo(): Promise<boolean> {
+    if (userId) return true;
+    if (startingDemo) return false;
+    setStartingDemo(true);
+    setDemoError("");
+    try {
+      const session = await startDemoSession();
+      setReservationToken(session.token, true);
+      setUserId(session.userId);
+      return true;
+    } catch (error: unknown) {
+      setDemoError(errorMessage(error));
+      return false;
+    } finally {
+      setStartingDemo(false);
+    }
+  }
+
   return (
     <div className={styles.app}>
       <header className={styles.header}>
@@ -31,7 +61,10 @@ export default function App() {
           </button>
           <button
             aria-current={tab === "bookings" ? "page" : undefined}
-            onClick={() => setTab("bookings")}
+            disabled={startingDemo}
+            onClick={async () => {
+              if (await openDemo()) setTab("bookings");
+            }}
           >
             My bookings
           </button>
@@ -40,42 +73,48 @@ export default function App() {
       </header>
       <main>
         <div className={styles.identity}>
-          <span>STUDENT WORKSPACE</span>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (draft.trim() && tokenDraft.trim()) {
-                setReservationToken(tokenDraft.trim());
-                setTokenDraft("");
-                setUserId(draft.trim());
-                setSelected(null);
-                setRevision((v) => v + 1);
-                setNotice("");
-              }
-            }}
-          >
-            <label>
-              Student ID{" "}
-              <input
-                aria-label="Student ID"
-                required
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-              />
-            </label>
-            <label>
-              Reservation access token{" "}
-              <input
-                type="password"
-                autoComplete="off"
-                required
-                value={tokenDraft}
-                onChange={(e) => setTokenDraft(e.target.value)}
-              />
-            </label>
-            <button>Apply</button>
-          </form>
+          <span>{operatorMode ? "STUDENT WORKSPACE" : "GUEST DEMO"}</span>
+          {operatorMode ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (draft.trim() && tokenDraft.trim()) {
+                  setReservationToken(tokenDraft.trim());
+                  setTokenDraft("");
+                  setUserId(draft.trim());
+                  setSelected(null);
+                  setRevision((v) => v + 1);
+                  setNotice("");
+                }
+              }}
+            >
+              <label>
+                Student ID{" "}
+                <input
+                  aria-label="Student ID"
+                  required
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                />
+              </label>
+              <label>
+                Reservation access token{" "}
+                <input
+                  type="password"
+                  autoComplete="off"
+                  required
+                  value={tokenDraft}
+                  onChange={(e) => setTokenDraft(e.target.value)}
+                />
+              </label>
+              <button>Apply</button>
+            </form>
+          ) : (
+            <p>Book sample resources without signing in. Your reservations stay in this demo session.</p>
+          )}
         </div>
+        {startingDemo && <p role="status">Starting your demo session…</p>}
+        {demoError && <p role="alert">{demoError} Try again to start a session.</p>}
         <section className={styles.hero}>
           <div>
             <span className={styles.heroTag}>YOUR CAMPUS, CONNECTED</span>
@@ -122,7 +161,11 @@ export default function App() {
         )}
         <div id="content">
           {tab === "explore" ? (
-            <ResourceList onSelect={setSelected} />
+            <ResourceList
+              onSelect={async (resource) => {
+                if (await openDemo()) setSelected(resource);
+              }}
+            />
           ) : (
             <UserReservations
               key={userId}

@@ -23,7 +23,7 @@ flowchart LR
 
 The React API client in `client/src/api/campushubApi.ts` uses the shared TypeScript contracts in `src/contracts/`. The [OpenAPI specification](docs/openapi.yaml) describes HTTP behavior. The server checks and inserts reservations in one transaction, incrementing the resource's booking version to serialize competing writes across API instances. Adjacent time slots are allowed. Pending and confirmed reservations block overlaps. Cancellation releases the slot and retains the history.
 
-The health and resource endpoints are public. Reservation requests require a signed, short-lived bearer token and are scoped to its student subject. The live demo uses operator-issued tokens. See the [security audit](docs/security-audit.md) for the token contract and security scope.
+The health and resource endpoints are public. Reservation requests require a signed, short-lived bearer token and are scoped to its student subject. The home page starts an isolated guest session when you first book a resource or open My bookings. No sign-in or manual token is needed. Guest bookings are separate from student records and other visitors’ sessions. Keep the page open to manage your demo bookings. Open the app with `?operator` to use an operator-issued student token. See the [security audit](docs/security-audit.md) for the token contract and security scope.
 
 ## Local setup with Docker
 
@@ -34,7 +34,7 @@ test -e .env || (umask 077; printf 'RESERVATION_JWT_SECRET=%s\n' "$(openssl rand
 docker compose up --build
 ```
 
-Use the same development secret as the running API to issue a local booking token using the [frontend guide](FRONTEND.md#quick-local-review-no-external-mongodb-required). The guide shows how to enter the token and student ID in the UI. An existing `.env` needs a valid `RESERVATION_JWT_SECRET`. Compose starts MongoDB, initializes a replica set, seeds four sample resources and starts the application.
+Use the same development secret as the running API to issue a local booking token using the [frontend guide](FRONTEND.md#quick-local-review-no-external-mongodb-required). Open the app with `?operator` to enter the token and student ID. An existing `.env` needs a valid `RESERVATION_JWT_SECRET`. Compose starts MongoDB, initializes a replica set, seeds four sample resources and starts the application.
 
 | Endpoint | Local address |
 | --- | --- |

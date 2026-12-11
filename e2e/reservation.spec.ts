@@ -63,7 +63,7 @@ async function submitBooking(
   start: string,
   end: string,
 ) {
-  await page.goto("/");
+  await page.goto("/?operator");
   await page.getByLabel("Student ID").fill(student);
   await page
     .getByLabel("Reservation access token")
@@ -151,4 +151,33 @@ test("Student receives a conflict alert for an overlapping booking", async ({
   });
   await expect(bookings).toBeOK();
   expect(await bookings.json()).toEqual([]);
+});
+
+base("A guest can book, see an overlap, and cancel without credentials", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("GUEST DEMO", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Reservation access token")).toHaveCount(0);
+
+  const card = page.getByRole("article").filter({
+    has: page.getByRole("heading", { name: "Study Room 302", exact: true }),
+  });
+  const submit = async () => {
+    await card.getByRole("button", { name: "Book resource" }).click();
+    const dialog = page.getByRole("dialog", { name: "Book Study Room 302" });
+    await dialog.getByLabel("Start time").fill(tomorrowAt(16).slice(0, 16));
+    await dialog.getByLabel("End time").fill(tomorrowAt(17).slice(0, 16));
+    await dialog.getByRole("button", { name: "Confirm booking" }).click();
+    return dialog;
+  };
+  await submit();
+  await expect(page.getByText("CONFIRMED", { exact: true })).toBeVisible();
+
+  await page.getByRole("navigation").getByRole("button", { name: "Explore resources" }).click();
+  const conflict = await submit();
+  await expect(conflict.getByRole("alert")).toContainText("already reserved");
+  await conflict.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "My bookings" }).click();
+  await page.getByRole("button", { name: "Cancel reservation" }).click();
+  await expect(page.getByText("CONFIRMED", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Your active bookings will appear here.", { exact: false })).toBeVisible();
 });

@@ -278,3 +278,47 @@ test("rejects unsafe body keys and ambiguous reservation query parameters", asyn
     .expect(400);
   expect(await ReservationModel.countDocuments()).toBe(0);
 });
+
+test("guest sessions isolate data, reject overlaps, and cannot access student bookings", async () => {
+  const demo = `${base}/demo`;
+  const guest = await request(app).post(`${demo}/session`).expect(201);
+  const otherGuest = await request(app).post(`${demo}/session`).expect(201);
+  const credentials = { type: "bearer" } as const;
+
+  await request(app)
+    .post(`${base}/reservations`)
+    .auth(ownerToken, credentials)
+    .send(slot)
+    .expect(201);
+  const booking = { ...slot, userId: guest.body.userId };
+  const created = await request(app)
+    .post(`${demo}/reservations`)
+    .auth(guest.body.token, credentials)
+    .send(booking)
+    .expect(201);
+  await request(app)
+    .post(`${demo}/reservations`)
+    .auth(guest.body.token, credentials)
+    .send(booking)
+    .expect(409);
+  await request(app)
+    .post(`${demo}/reservations`)
+    .auth(otherGuest.body.token, credentials)
+    .send({ ...booking, userId: otherGuest.body.userId })
+    .expect(201);
+  await request(app)
+    .get(`${demo}/reservations/user/${booking.userId}`)
+    .auth(guest.body.token, credentials)
+    .expect(200, [created.body]);
+  await request(app)
+    .get(`${base}/reservations/user/${booking.userId}`)
+    .auth(guest.body.token, credentials)
+    .expect(401);
+  await request(app)
+    .get(`${demo}/reservations/user/${booking.userId}`)
+    .auth(ownerToken, credentials)
+    .expect(401);
+  const item = `${demo}/reservations/${created.body.id}`;
+  await request(app).delete(item).auth(otherGuest.body.token, credentials).expect(404);
+  await request(app).delete(item).auth(guest.body.token, credentials).expect(204);
+});

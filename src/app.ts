@@ -47,6 +47,7 @@ export function createApp(
   app.use(express.json());
   app.use("/api/v1/health", healthRouter);
   app.use("/api/v1/resources", resourceRouter);
+  app.use("/api/v1/demo", createReservationRouter(key, true));
   app.use("/api/v1", createReservationRouter(key));
   app.use(errorHandler);
 

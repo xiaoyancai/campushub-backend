@@ -26,7 +26,7 @@ export function BookingForm({
         <span className={styles.eyebrow}>MAKE TIME FOR WHAT MATTERS</span>
         <h2 id="booking-title">Book {resource.name}</h2>
         <p>
-          {resource.location} · Student: {userId}
+          {resource.location} · {userId.startsWith("guest-") ? "Guest demo" : `Student: ${userId}`}
         </p>
         <form onSubmit={submit}>
           <label>
