@@ -1,11 +1,9 @@
 import { randomUUID } from "node:crypto";
 import {
-  DemoResourceLockModel,
   ResourceModel,
   type ResourceRecord,
 } from "../models/Resource.model.js";
 import {
-  DemoReservationModel,
   ReservationModel,
   type ReservationRecord,
 } from "../models/Reservation.model.js";
@@ -48,8 +46,7 @@ function toResponse(record: PopulatedReservation): Reservation {
     status: record.status,
   };
 }
-export function createReservationService(demo = false): ReservationService {
-  const reservations = demo ? DemoReservationModel : ReservationModel;
+export function createReservationService(): ReservationService {
   return {
     async create(input: CreateReservationRequest): Promise<Reservation> {
       const startTime = new Date(input.startTime),
@@ -65,25 +62,13 @@ export function createReservationService(demo = false): ReservationService {
         );
       }
 
-      const resourceFilter = { publicId: { $eq: input.resourceId } };
-      const demoResource = demo && await ResourceModel.findOne(resourceFilter);
-      if (demoResource) {
-        await DemoResourceLockModel.updateOne(
-          { _id: demoResource._id },
-          { $setOnInsert: { bookingVersion: 0 } },
-          { upsert: true },
-        );
-      }
-
       return ResourceModel.db.transaction(
         async (session): Promise<Reservation> => {
-          const resource = demo
-            ? demoResource
-            : await ResourceModel.findOneAndUpdate(
-                resourceFilter,
-                { $inc: { bookingVersion: 1 } },
-                { returnDocument: "after", session },
-              );
+          const resource = await ResourceModel.findOneAndUpdate(
+            { publicId: { $eq: input.resourceId } },
+            { $inc: { bookingVersion: 1 } },
+            { returnDocument: "after", session },
+          );
           if (!resource)
             throw new ReservationFailure(
               "UNKNOWN_RESOURCE",
@@ -94,16 +79,8 @@ export function createReservationService(demo = false): ReservationService {
               "RESOURCE_UNAVAILABLE",
               "Resource is currently unavailable.",
             );
-          if (demo) {
-            await DemoResourceLockModel.updateOne(
-              { _id: resource._id },
-              { $inc: { bookingVersion: 1 } },
-              { session },
-            );
-          }
-          const overlap = await reservations.exists({
+          const overlap = await ReservationModel.exists({
             resourceId: resource._id,
-            ...(demo ? { userId: input.userId } : {}),
             status: { $in: ["PENDING", "CONFIRMED"] },
             startTime: { $lt: endTime },
             endTime: { $gt: startTime },
@@ -113,7 +90,7 @@ export function createReservationService(demo = false): ReservationService {
               "DOUBLE_BOOKING",
               "Resource is already reserved for this time slot.",
             );
-          const record = new reservations({
+          const record = new ReservationModel({
             publicId: randomUUID(),
             resourceId: resource._id,
             userId: input.userId,
@@ -134,7 +111,7 @@ export function createReservationService(demo = false): ReservationService {
       userId: string,
     ): Promise<Reservation | undefined> {
       // Conditional update makes cancellation terminal, even during concurrent requests.
-      const record = await reservations.findOneAndUpdate(
+      const record = await ReservationModel.findOneAndUpdate(
         {
           publicId: { $eq: id },
           userId: { $eq: userId },
@@ -147,7 +124,7 @@ export function createReservationService(demo = false): ReservationService {
         .lean();
       if (record) return toResponse(record);
       if (
-        await reservations.exists({
+        await ReservationModel.exists({
           publicId: { $eq: id },
           userId: { $eq: userId },
         })
@@ -160,7 +137,7 @@ export function createReservationService(demo = false): ReservationService {
       return undefined;
     },
     async cancel(id: string, userId: string): Promise<boolean> {
-      const result = await reservations.updateOne(
+      const result = await ReservationModel.updateOne(
         { publicId: { $eq: id }, userId: { $eq: userId } },
         { $set: { status: "CANCELLED" } },
       );
@@ -170,7 +147,7 @@ export function createReservationService(demo = false): ReservationService {
       id: string,
       userId: string,
     ): Promise<Reservation | undefined> {
-      const record = await reservations.findOne({
+      const record = await ReservationModel.findOne({
         publicId: { $eq: id },
         userId: { $eq: userId },
       })
@@ -179,7 +156,7 @@ export function createReservationService(demo = false): ReservationService {
       return record ? toResponse(record) : undefined;
     },
     async listForUser(userId: string): Promise<Reservation[]> {
-      const records = await reservations.find({
+      const records = await ReservationModel.find({
         userId: { $eq: userId },
       })
         .sort({ startTime: 1, publicId: 1 })

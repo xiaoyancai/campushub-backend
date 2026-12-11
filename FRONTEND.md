@@ -2,8 +2,6 @@
 
 React + TypeScript + Vite + Axios + CSS Modules. The existing backend and OpenAPI are retained. For local setup and production links, see the [onboarding guide](README.md).
 
-The homepage opens in guest demo mode. To use the student credential workflow in this guide, add `?operator` to the frontend URL.
-
 ## Quick local review (no external MongoDB required)
 
 Requires Node 22.12+ and npm. From this repository:

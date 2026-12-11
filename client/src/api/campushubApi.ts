@@ -4,7 +4,6 @@ import type {
   Reservation,
   CreateReservationRequest,
   ErrorResponse,
-  DemoSession,
 } from "../../../src/contracts/reservation.contract";
 export type {
   ResourceType,
@@ -18,19 +17,13 @@ export const api = axios.create({
   timeout: 15000,
 });
 let reservationToken = "";
-let reservationPath = "/reservations";
 
-export function setReservationToken(token: string, demo = false): void {
+export function setReservationToken(token: string): void {
   reservationToken = token;
-  reservationPath = demo ? "/demo/reservations" : "/reservations";
-}
-
-export async function startDemoSession(): Promise<DemoSession> {
-  return (await api.post<DemoSession>("/demo/session", undefined, { timeout: 90000 })).data;
 }
 
 api.interceptors.request.use((config) => {
-  if (reservationToken && /^\/(?:demo\/)?reservations(?:\/|$)/.test(config.url ?? "")) {
+  if (reservationToken && /^\/reservations(?:\/|$)/.test(config.url ?? "")) {
     config.headers.set("Authorization", `Bearer ${reservationToken}`);
   }
   return config;
@@ -50,7 +43,7 @@ export async function fetchResources(
 export async function createReservation(
   payload: CreateReservationDTO,
 ): Promise<Reservation> {
-  return (await api.post<Reservation>(reservationPath, payload)).data;
+  return (await api.post<Reservation>("/reservations", payload)).data;
 }
 export async function fetchUserReservations(
   userId: string,
@@ -58,13 +51,13 @@ export async function fetchUserReservations(
 ): Promise<Reservation[]> {
   return (
     await api.get<Reservation[]>(
-      reservationPath + "/user/" + encodeURIComponent(userId),
+      "/reservations/user/" + encodeURIComponent(userId),
       { signal },
     )
   ).data;
 }
 export async function cancelReservation(reservationId: string): Promise<void> {
-  await api.delete(reservationPath + "/" + encodeURIComponent(reservationId));
+  await api.delete("/reservations/" + encodeURIComponent(reservationId));
 }
 export function errorMessage(error: unknown): string {
   if (axios.isAxiosError<ErrorResponse>(error)) {

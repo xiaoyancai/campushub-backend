@@ -9,7 +9,6 @@ export interface ReservationRecord {
   startTime: Date;
   endTime: Date;
   status: ReservationStatus;
-  expiresAt?: Date;
 }
 export const reservationSchema: Schema<ReservationRecord> =
   new Schema<ReservationRecord>(
@@ -59,19 +58,4 @@ reservationSchema.index({ userId: 1, status: 1 });
 export const ReservationModel = model<ReservationRecord>(
   "Reservation",
   reservationSchema,
-);
-
-const demoReservationSchema = reservationSchema.clone();
-demoReservationSchema.add({
-  expiresAt: {
-    type: Date,
-    required: true,
-    default: () => new Date(Date.now() + 24 * 60 * 60 * 1000),
-    expires: 0,
-  },
-});
-
-export const DemoReservationModel = model<ReservationRecord>(
-  "DemoReservation",
-  demoReservationSchema,
 );

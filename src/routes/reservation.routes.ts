@@ -1,19 +1,15 @@
 import { Router } from "express";
 import { createReservationControllers } from "../controllers/reservation.controller.js";
 
-import { demoAudience } from "../contracts/reservation-auth.contract.js";
-import { createDemoSessionController } from "../controllers/demo-session.controller.js";
-import { createReservationService } from "../services/reservation.service.js";
 import { authenticateReservation } from "../middleware/auth.js";
 import { sanitizeReservation } from "../middleware/sanitize.js";
 
-export function createReservationRouter(key: Uint8Array, demo = false): Router {
+export function createReservationRouter(key: Uint8Array): Router {
   const router = Router();
-  const controller = createReservationControllers(createReservationService(demo));
-  if (demo) router.post("/session", createDemoSessionController(key));
+  const controller = createReservationControllers();
   router.use(
     "/reservations",
-    authenticateReservation(key, demo ? demoAudience : undefined),
+    authenticateReservation(key),
     sanitizeReservation,
   );
   router.post("/reservations", controller.createReservation);

@@ -16,10 +16,6 @@ export interface Reservation {
   status: ReservationStatus;
 }
 export type CreateReservationRequest = Omit<Reservation, "id" | "status">;
-export interface DemoSession {
-  userId: string;
-  token: string;
-}
 export interface ErrorResponse {
   code: string;
   message: string;

@@ -22,16 +22,3 @@ export const resourceSchema = new Schema<ResourceRecord>(
   { strict: "throw" },
 );
 export const ResourceModel = model<ResourceRecord>("Resource", resourceSchema);
-
-interface DemoResourceLockRecord {
-  _id: Types.ObjectId;
-  bookingVersion: number;
-}
-
-export const DemoResourceLockModel = model(
-  "DemoResourceLock",
-  new Schema<DemoResourceLockRecord>({
-    _id: { type: Schema.Types.ObjectId, required: true },
-    bookingVersion: { type: Number, required: true, default: 0 },
-  }),
-);
