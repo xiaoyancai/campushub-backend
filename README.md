@@ -95,4 +95,4 @@ See [GitHub Actions](https://github.com/xiaoyancai/campushub-backend/actions) fo
 
 ## Demonstration
 
-Public screencast link pending recording and upload.
+[Watch the CampusHub Final Demo on YouTube](https://youtu.be/NyUtTG9yJvE).
